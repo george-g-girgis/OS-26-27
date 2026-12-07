@@ -6901,17 +6901,17 @@ void *realloc_block(void* va, uint32 newSize) {
   80328f:	76 0a                	jbe    80329b <realloc_block+0x50>
   803291:	b8 00 00 00 00       	mov    $0x0,%eax
   803296:	e9 9a 01 00 00       	jmp    803435 <realloc_block+0x1ea>
-	struct BlockMetaData *block = (struct BlockMetaData *)((uint8 *)va - META_DATA_SIZE);
+	struct BlockMetaData *b = (struct BlockMetaData *)((uint8 *)va - META_DATA_SIZE);
   80329b:	8b 45 08             	mov    0x8(%ebp),%eax
   80329e:	83 e8 0a             	sub    $0xa,%eax
   8032a1:	89 45 f0             	mov    %eax,-0x10(%ebp)
-	uint32 totalSize = newSize + META_DATA_SIZE;
+	uint32 tSize = newSize + META_DATA_SIZE;
   8032a4:	8b 45 0c             	mov    0xc(%ebp),%eax
   8032a7:	83 c0 0a             	add    $0xa,%eax
   8032aa:	89 45 ec             	mov    %eax,-0x14(%ebp)
-	uint8 newLevel = BUDDY_LOWER_LEVEL;
+	uint8 newL = BUDDY_LOWER_LEVEL;
   8032ad:	c6 45 f7 04          	movb   $0x4,-0x9(%ebp)
-	while (BLOCK_SIZE(newLevel) < totalSize) newLevel++;
+	while (BLOCK_SIZE(newL) < tSize) newL++;
   8032b1:	eb 07                	jmp    8032ba <realloc_block+0x6f>
   8032b3:	8a 45 f7             	mov    -0x9(%ebp),%al
   8032b6:	40                   	inc    %eax
@@ -6923,20 +6923,20 @@ void *realloc_block(void* va, uint32 newSize) {
   8032c7:	89 d0                	mov    %edx,%eax
   8032c9:	3b 45 ec             	cmp    -0x14(%ebp),%eax
   8032cc:	72 e5                	jb     8032b3 <realloc_block+0x68>
-	if (newLevel <= block->level) {
+	if (newL <= b->level) {
   8032ce:	8b 45 f0             	mov    -0x10(%ebp),%eax
   8032d1:	8a 00                	mov    (%eax),%al
   8032d3:	3a 45 f7             	cmp    -0x9(%ebp),%al
   8032d6:	0f 82 02 01 00 00    	jb     8033de <realloc_block+0x193>
-		while (block->level > newLevel) {
+		while (b->level > newL) {
   8032dc:	e9 ea 00 00 00       	jmp    8033cb <realloc_block+0x180>
-			block->level--;
+			b->level--;
   8032e1:	8b 45 f0             	mov    -0x10(%ebp),%eax
   8032e4:	8a 00                	mov    (%eax),%al
   8032e6:	8d 50 ff             	lea    -0x1(%eax),%edx
   8032e9:	8b 45 f0             	mov    -0x10(%ebp),%eax
   8032ec:	88 10                	mov    %dl,(%eax)
-			struct BlockMetaData *right = (struct BlockMetaData *)((uint8 *)block + BLOCK_SIZE(block->level));
+			struct BlockMetaData *r = (struct BlockMetaData *)((uint8 *)b + BLOCK_SIZE(b->level));
   8032ee:	8b 45 f0             	mov    -0x10(%ebp),%eax
   8032f1:	8a 00                	mov    (%eax),%al
   8032f3:	0f b6 c0             	movzbl %al,%eax
@@ -6948,15 +6948,15 @@ void *realloc_block(void* va, uint32 newSize) {
   803303:	8b 45 f0             	mov    -0x10(%ebp),%eax
   803306:	01 d0                	add    %edx,%eax
   803308:	89 45 e8             	mov    %eax,-0x18(%ebp)
-			right->level = block->level;
+			r->level = b->level;
   80330b:	8b 45 f0             	mov    -0x10(%ebp),%eax
   80330e:	8a 10                	mov    (%eax),%dl
   803310:	8b 45 e8             	mov    -0x18(%ebp),%eax
   803313:	88 10                	mov    %dl,(%eax)
-			right->is_free = 1;
+			r->is_free = 1;
   803315:	8b 45 e8             	mov    -0x18(%ebp),%eax
   803318:	c6 40 01 01          	movb   $0x1,0x1(%eax)
-			LIST_INSERT_HEAD(&freeBlockLists[right->level], right);
+			LIST_INSERT_HEAD(&freeBlockLists[r->level], r);
   80331c:	83 7d e8 00          	cmpl   $0x0,-0x18(%ebp)
   803320:	75 17                	jne    803339 <realloc_block+0xee>
   803322:	83 ec 04             	sub    $0x4,%esp
@@ -7012,37 +7012,37 @@ void *realloc_block(void* va, uint32 newSize) {
   8033c1:	c1 e0 04             	shl    $0x4,%eax
   8033c4:	05 6c 50 90 00       	add    $0x90506c,%eax
   8033c9:	89 10                	mov    %edx,(%eax)
-	struct BlockMetaData *block = (struct BlockMetaData *)((uint8 *)va - META_DATA_SIZE);
-	uint32 totalSize = newSize + META_DATA_SIZE;
-	uint8 newLevel = BUDDY_LOWER_LEVEL;
-	while (BLOCK_SIZE(newLevel) < totalSize) newLevel++;
-	if (newLevel <= block->level) {
-		while (block->level > newLevel) {
+	struct BlockMetaData *b = (struct BlockMetaData *)((uint8 *)va - META_DATA_SIZE);
+	uint32 tSize = newSize + META_DATA_SIZE;
+	uint8 newL = BUDDY_LOWER_LEVEL;
+	while (BLOCK_SIZE(newL) < tSize) newL++;
+	if (newL <= b->level) {
+		while (b->level > newL) {
   8033cb:	8b 45 f0             	mov    -0x10(%ebp),%eax
   8033ce:	8a 00                	mov    (%eax),%al
   8033d0:	3a 45 f7             	cmp    -0x9(%ebp),%al
   8033d3:	0f 87 08 ff ff ff    	ja     8032e1 <realloc_block+0x96>
-			struct BlockMetaData *right = (struct BlockMetaData *)((uint8 *)block + BLOCK_SIZE(block->level));
-			right->level = block->level;
-			right->is_free = 1;
-			LIST_INSERT_HEAD(&freeBlockLists[right->level], right);
+			struct BlockMetaData *r = (struct BlockMetaData *)((uint8 *)b + BLOCK_SIZE(b->level));
+			r->level = b->level;
+			r->is_free = 1;
+			LIST_INSERT_HEAD(&freeBlockLists[r->level], r);
 		}
 		return va;
   8033d9:	8b 45 08             	mov    0x8(%ebp),%eax
   8033dc:	eb 57                	jmp    803435 <realloc_block+0x1ea>
 	}
-	void *newVA = alloc_block(newSize);
+	void *nVA = alloc_block(newSize);
   8033de:	83 ec 0c             	sub    $0xc,%esp
   8033e1:	ff 75 0c             	pushl  0xc(%ebp)
   8033e4:	e8 aa f8 ff ff       	call   802c93 <alloc_block>
   8033e9:	83 c4 10             	add    $0x10,%esp
   8033ec:	89 45 e4             	mov    %eax,-0x1c(%ebp)
-	if (newVA == NULL) return NULL;
+	if (nVA == NULL) return NULL;
   8033ef:	83 7d e4 00          	cmpl   $0x0,-0x1c(%ebp)
   8033f3:	75 07                	jne    8033fc <realloc_block+0x1b1>
   8033f5:	b8 00 00 00 00       	mov    $0x0,%eax
   8033fa:	eb 39                	jmp    803435 <realloc_block+0x1ea>
-	memcpy(newVA, va, BLOCK_SIZE(block->level) - META_DATA_SIZE);
+	memcpy(nVA, va, BLOCK_SIZE(b->level) - META_DATA_SIZE);
   8033fc:	8b 45 f0             	mov    -0x10(%ebp),%eax
   8033ff:	8a 00                	mov    (%eax),%al
   803401:	0f b6 c0             	movzbl %al,%eax
@@ -7062,7 +7062,7 @@ void *realloc_block(void* va, uint32 newSize) {
   803427:	ff 75 08             	pushl  0x8(%ebp)
   80342a:	e8 ca fb ff ff       	call   802ff9 <free_block>
   80342f:	83 c4 10             	add    $0x10,%esp
-	return newVA;
+	return nVA;
   803432:	8b 45 e4             	mov    -0x1c(%ebp),%eax
 }
   803435:	c9                   	leave  

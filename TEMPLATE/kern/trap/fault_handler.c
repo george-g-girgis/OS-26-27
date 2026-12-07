@@ -311,9 +311,9 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va) {
 				LIST_REMOVE(&(faulted_env->page_WS_second_list), foundE);
 				if (LIST_SIZE(&(faulted_env->page_WS_active_list)) == maxSize) {
 					struct WorkingSetElement *overE = LIST_LAST(&(faulted_env->page_WS_active_list));
-					LIST_REMOVE(&(faulted_env->page_WS_active_list), foundE);
-					pt_set_page_permissions(faulted_env->env_page_directory, foundE->virtual_address, 0, PERM_PRESENT);
-					LIST_INSERT_HEAD(&(faulted_env->page_WS_second_list), foundE);
+					LIST_REMOVE(&(faulted_env->page_WS_active_list), overE);
+					pt_set_page_permissions(faulted_env->env_page_directory, overE->virtual_address, 0, PERM_PRESENT);
+					LIST_INSERT_HEAD(&(faulted_env->page_WS_second_list), overE);
 				}
 				pt_set_page_permissions(faulted_env->env_page_directory, foundE->virtual_address, PERM_PRESENT, 0);
 				LIST_INSERT_HEAD(&(faulted_env->page_WS_active_list), foundE);
@@ -386,7 +386,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va) {
 				LIST_REMOVE(&(faulted_env->page_WS_active_list), overE);
 				pt_set_page_permissions(faulted_env->env_page_directory, overE->virtual_address, 0, PERM_PRESENT);
 				LIST_INSERT_HEAD(&(faulted_env->page_WS_second_list), overE);
-				pt_set_page_permissions(faulted_env->env_page_directory, overE->virtual_address, PERM_PRESENT, 0);
+				pt_set_page_permissions(faulted_env->env_page_directory, foundE->virtual_address, PERM_PRESENT, 0);
 				LIST_INSERT_HEAD(&(faulted_env->page_WS_active_list), foundE);
 			} else {
 				victimWSElement = LIST_LAST(&(faulted_env->page_WS_second_list));

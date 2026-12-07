@@ -164,18 +164,93 @@ int allocate_frame(struct FrameInfo **ptr_frame_info)
 			//Your code is here
 			//Comment the following line
 			//panic("ERROR: Kernel run out of memory... allocate_frame cannot find a free frame.\n");
-
+			extern int get_disk_page_table(uint32 *ptr_disk_page_directory, const uint32 virtual_address, int create, uint32 **ptr_disk_page_table);
+			extern int allocate_disk_frame(uint32 *dfn);
+			int fifo = isPageReplacmentAlgorithmFIFO();
+			int lru = isPageReplacmentAlgorithmLRU(PG_REP_LRU_LISTS_APPROX);
+			for (int i = 0; i < NENV; i++) {
+			    struct Env *e = &envs[i];
+			    if (e->env_status == ENV_FREE || e->env_status == ENV_EXIT || e->env_status == ENV_KILLED || e->env_page_directory == NULL || e->env_cr3 == 0 || (e->env_status == ENV_RUNNING && e != get_cpu_proc()) || e->disk_env_pgdir == NULL) continue;
+			    struct WorkingSetElement *E = NULL;
+			    int ECount = 0;
+			    if (fifo) {
+			    	E = e->page_last_WS_element;
+			        if (E == NULL) E = LIST_FIRST(&e->page_WS_active_list);
+			        ECount = LIST_SIZE(&e->page_WS_active_list);
+			    } else if (lru) {
+			        E = LIST_LAST(&e->page_WS_second_list);
+			        ECount = LIST_SIZE(&e->page_WS_second_list);
+			    } else continue;
+			    struct WorkingSetElement *v = NULL;
+			    struct FrameInfo *vFrame = NULL;
+			    uint32 vVA = 0;
+			    int nW = 0;
+			    for (int j = 0; j < ECount && E != NULL; j++) {
+			        uint32 va = ROUNDDOWN(E->virtual_address, PAGE_SIZE);
+			        uint32 *pt = NULL;
+			        struct FrameInfo *fi = NULL;
+			        uint32 *dPT = NULL;
+			        int use = 1;
+			        if ((e->env_page_directory[PDX(va)] & PERM_PRESENT) == 0) use = 0;
+			        if (use) {
+			            fi = get_frame_info(e->env_page_directory, va, &pt);
+			            if (fi == NULL || fi->references != 1 || fi->isBuffered) use = 0;
+			        }
+			        if (use && (get_disk_page_table(e->disk_env_pgdir, va, 0, &dPT) != 0 || dPT == NULL)) use = 0;
+			        uint32 dfn = 0;
+			        uint32 permissions = 0;
+			        int candidateNeedWrite = 0;
+			        if (use) {
+			            dfn = dPT[PTX(va)];
+			            permissions = pt[PTX(va)] & 0xFFF;
+			            candidateNeedWrite = ((permissions & PERM_MODIFIED) != 0 || dfn == 0);
+			            if (dfn == 0 && !((va >= USER_HEAP_START && va < USER_HEAP_MAX) || (va >= USTACKBOTTOM && va < USTACKTOP))) use = 0;
+			        }
+			        if (use && dfn == 0) {
+			            if (allocate_disk_frame(&dfn) == E_NO_PAGE_FILE_SPACE) use = 0;
+			            else {
+			                dPT[PTX(va)] = dfn;
+			                e->nNewPageAdded++;
+			            }
+			        }
+			        if (use) {
+			            v = E;
+			            vFrame = fi;
+			            vVA = va;
+			            nW = candidateNeedWrite;
+			            break;
+			        }
+			        if (fifo) {
+			            E = LIST_NEXT(E);
+			            if (E == NULL) E = LIST_FIRST(&e->page_WS_active_list);
+			        } else {
+			            E = LIST_PREV(E);
+			        }
+			    }
+			    if (v == NULL) continue;
+			    if (nW) {
+			        vFrame->references++;
+			        release_kspinlock(&MemFrameLists.mfllock);
+			        uint32 oldCR3 = rcr3();
+			        if (oldCR3 != e->env_cr3)  lcr3(e->env_cr3);
+			        int ret = pf_update_env_page(e, vVA, vFrame);
+			        if (oldCR3 != e->env_cr3) lcr3(oldCR3);
+			        acquire_kspinlock(&MemFrameLists.mfllock);
+			        if (ret != 0) {
+			            decrement_references(vFrame);
+			            panic("allocate_frame: failed to save a victim page to page file.");
+			        }
+			        decrement_references(vFrame);
+			    }
+			    env_page_ws_invalidate(e, vVA);
+			}
+			*ptr_frame_info = LIST_FIRST(&MemFrameLists.free_frame_list);
+			if (*ptr_frame_info == NULL) panic("ERROR: allocate_frame cannot find a reclaimable frame.");
 		}
-
 		LIST_REMOVE(&MemFrameLists.free_frame_list,*ptr_frame_info);
-
 		initialize_frame_info(*ptr_frame_info);
 	}
-	if (!lock_already_held)
-	{
-		release_kspinlock(&MemFrameLists.mfllock);
-	}
-
+	if (!lock_already_held) release_kspinlock(&MemFrameLists.mfllock);
 	return 0;
 }
 
